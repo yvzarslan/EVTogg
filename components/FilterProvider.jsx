@@ -16,16 +16,19 @@ export function FilterProvider({ children, initialFilters }) {
   const [activeFilters, setActiveFilters] = useState(() => Object.entries(initialFilters)
     .filter(([, value]) => Boolean(value))
     .map(([key]) => key));
+  const [driveType, setDriveType] = useState("all");
 
   const value = useMemo(() => ({
     filters,
     activeFilters,
     hasActiveFilters: activeFilters.length > 0,
+    driveType,
+    setDriveType,
     updateFilters(updater, filterKey) {
       setFilters(updater);
       setActiveFilters((current) => current.includes(filterKey) ? current : [...current, filterKey]);
     },
-  }), [filters, activeFilters]);
+  }), [filters, activeFilters, driveType]);
 
   return (
     <FilterContext.Provider value={value}>

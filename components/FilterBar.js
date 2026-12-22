@@ -194,7 +194,7 @@ export default function FilterBar({
   initialBodyStyles = [],
 }) {
   const { language } = useLanguage();
-  const { filters, updateFilters } = useFilters();
+  const { filters, updateFilters, driveType, setDriveType } = useFilters();
   const [openFilter, setOpenFilter] = useState(null);
   const brandOptions = initialBrands.map(({ brand }) => ({
     value: `brand:${brand}`,
@@ -227,7 +227,7 @@ export default function FilterBar({
     <div className={`filter-panel relative rounded-[18px] border border-slate-200/80 bg-white p-3 shadow-[0_12px_35px_-24px_rgba(15,23,42,0.35)] sm:p-3.5 ${
       openFilter ? "z-40" : ""
     }`}>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 xl:grid-cols-6">
         <SearchableFilter
           id="brand-filter"
           label={getMessage(language, "brand")}
@@ -248,6 +248,24 @@ export default function FilterBar({
           }}
           language={language}
           isOpen={openFilter === "brand-filter"}
+          setOpenFilter={setOpenFilter}
+        />
+        <SearchableFilter
+          id="drive-filter"
+          label={getMessage(language, "drivetrain")}
+          allLabel={getMessage(language, "allDriveTypes")}
+          searchPlaceholder={getMessage(language, "drivetrain")}
+          emptyMessage={getMessage(language, "noMatchingCars")}
+          searchEmptyMessage={getMessage(language, "noMatchingCars")}
+          options={[
+            { value: "awd", label: getMessage(language, "allWheelDrive") },
+            { value: "fwd", label: getMessage(language, "frontWheelDrive") },
+            { value: "rwd", label: getMessage(language, "rearWheelDrive") },
+          ]}
+          value={driveType === "all" ? "" : driveType}
+          onChange={(value) => setDriveType(value || "all")}
+          language={language}
+          isOpen={openFilter === "drive-filter"}
           setOpenFilter={setOpenFilter}
         />
         <SearchableFilter
@@ -276,7 +294,6 @@ export default function FilterBar({
           isOpen={openFilter === "body-style-filter"}
           setOpenFilter={setOpenFilter}
         />
-
         <FilterSlider
           id="range-filter"
           label={getMessage(language, "rangeFilter")}

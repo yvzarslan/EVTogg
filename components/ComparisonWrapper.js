@@ -11,7 +11,7 @@ import { getMessage } from "@/lib/i18n";
 
 const MODEL_PAGE_SIZE = 60;
 
-function matchesFilters(car, filters, activeFilters) {
+function matchesFilters(car, filters, activeFilters, hasAnyActiveFilter) {
   const brand = filters.brand?.toLowerCase();
   const range = Number(filters.range);
   const accel = Number(filters.accel);
@@ -26,8 +26,8 @@ function matchesFilters(car, filters, activeFilters) {
     && car.model.toLocaleLowerCase() !== filters.model.toLocaleLowerCase()) return false;
   if (activeFilters.includes("segment") && filters.segment && car.segmentCode !== filters.segment) return false;
   if (activeFilters.includes("bodyStyle") && filters.bodyStyle && car.bodyStyleCode !== filters.bodyStyle) return false;
-  if (activeFilters.length > 0 && range && Number.parseFloat((car.range || "").replace(/[^\d.]/g, "")) < range) return false;
-  if (activeFilters.length > 0 && accel && Number.parseFloat((car.accel || "").replace(/[^\d.]/g, "")) > accel) return false;
+  if (hasAnyActiveFilter && range && Number.parseFloat((car.range || "").replace(/[^\d.]/g, "")) < range) return false;
+  if (hasAnyActiveFilter && accel && Number.parseFloat((car.accel || "").replace(/[^\d.]/g, "")) > accel) return false;
   return true;
 }
 
@@ -44,23 +44,40 @@ export default function ComparisonWrapper({ allCars }) {
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [isPhotoExpanded, setIsPhotoExpanded] = useState(false);
+  const [driveResult, setDriveResult] = useState(null);
+  const [driveProgress, setDriveProgress] = useState(null);
+  const [driveErrorKey, setDriveErrorKey] = useState(null);
   const comparisonScrollRef = useRef(null);
   const detailRequestRef = useRef(0);
   const { language } = useLanguage();
-  const { filters, activeFilters, hasActiveFilters } = useFilters();
-  const filtersKey = JSON.stringify([filters, activeFilters]);
+  const { filters, activeFilters, hasActiveFilters, driveType } = useFilters();
+  const hasVehicleFilters = hasActiveFilters || driveType !== "all";
+  const filtersKey = JSON.stringify([filters, activeFilters, driveType]);
   const featuredCars = [...allCars]
     .sort((a, b) => getRangeValue(b) - getRangeValue(a))
     .filter((car, index, cars) =>
       cars.findIndex((candidate) => candidate.brand === car.brand) === index
     )
     .slice(0, 3);
-  const matchingCars = hasActiveFilters
-    ? allCars.filter((car) => matchesFilters(car, filters, activeFilters))
+  const matchingCars = hasVehicleFilters
+    ? allCars.filter((car) => matchesFilters(car, filters, activeFilters, hasVehicleFilters))
     : allCars;
-  const visibleCars = hasActiveFilters
-    ? matchingCars.slice(0, visibleCarCount)
+  const matchingCarIdsKey = matchingCars.map((car) => car.id).join(",");
+  const driveRequestKey = `${driveType}:${matchingCarIdsKey}`;
+  const driveResultIsCurrent = driveResult?.key === driveRequestKey;
+  const driveError = driveType !== "all" && driveErrorKey === driveRequestKey;
+  const isLoadingDrive = driveType !== "all" && !driveResultIsCurrent && !driveError;
+  const matchingDriveIds = driveResultIsCurrent ? new Set(driveResult.driveCarIds) : null;
+  const filteredCars = driveType !== "all"
+    ? matchingDriveIds
+      ? matchingCars.filter((car) => matchingDriveIds.has(car.id))
+      : []
+    : matchingCars;
+  const visibleCars = hasVehicleFilters
+    ? filteredCars.slice(0, visibleCarCount)
     : featuredCars;
+  const canLoadMore = hasVehicleFilters
+    && filteredCars.length > visibleCars.length;
   const detailCarName = detailCar
     ? detailCar.model.toLocaleLowerCase(language).startsWith(`${detailCar.brand} `.toLocaleLowerCase(language))
       ? detailCar.model
@@ -70,6 +87,63 @@ export default function ComparisonWrapper({ allCars }) {
   useEffect(() => {
     setVisibleCarCount(MODEL_PAGE_SIZE);
   }, [filtersKey]);
+
+  useEffect(() => {
+    if (driveType === "all"
+      || driveResult?.key === driveRequestKey
+      || driveErrorKey === driveRequestKey) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const loadDriveTypes = async () => {
+      const carIds = matchingCarIdsKey ? matchingCarIdsKey.split(",") : [];
+      const driveIds = [];
+      let missingCount = 0;
+      let offset = 0;
+
+      try {
+        while (offset < carIds.length) {
+          const response = await fetch("/api/vehicle-drive", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ carIds, driveType, offset }),
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            throw new Error(`Vehicle drivetrain request failed with status ${response.status}`);
+          }
+
+          const data = await response.json();
+          if (!Array.isArray(data.matchingCarIds)
+            || typeof data.missingCount !== "number"
+            || !Number.isInteger(data.nextOffset)
+            || data.nextOffset <= offset
+            || data.total !== carIds.length) {
+            throw new Error("Vehicle drivetrain response is invalid");
+          }
+
+          driveIds.push(...data.matchingCarIds);
+          missingCount += data.missingCount;
+          offset = data.nextOffset;
+          setDriveProgress({ key: driveRequestKey, processed: offset, total: carIds.length });
+        }
+
+        if (!controller.signal.aborted) {
+          setDriveResult({ key: driveRequestKey, driveCarIds: driveIds, missingCount });
+          setDriveErrorKey(null);
+        }
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          console.error("Araç çekiş bilgileri yüklenemedi:", error);
+          setDriveErrorKey(driveRequestKey);
+        }
+      }
+    };
+
+    loadDriveTypes();
+    return () => controller.abort();
+  }, [driveErrorKey, driveRequestKey, driveResult?.key, driveType, matchingCarIdsKey]);
 
   useEffect(() => {
     if (!detailCar && !showComparison) return undefined;
@@ -227,6 +301,31 @@ export default function ComparisonWrapper({ allCars }) {
           <ScrollToTop
             bottomClassName={selectedCars.length > 0 ? "bottom-56 md:bottom-32" : "bottom-6"}
           />
+          {isLoadingDrive && (
+            <p className="mb-4 rounded-xl border border-slate-200 bg-white p-4 text-sm font-semibold text-slate-600" role="status">
+              {getMessage(language, "driveFilterLoading")}
+              {driveProgress?.key === driveRequestKey
+                ? ` ${driveProgress.processed} / ${driveProgress.total}`
+                : ""}
+            </p>
+          )}
+          {driveError && (
+            <p className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700" role="alert">
+              <span>{getMessage(language, "driveFilterError")}</span>
+              <button
+                type="button"
+                onClick={() => setDriveErrorKey(null)}
+                className="rounded-full border border-red-300 px-4 py-2 text-xs font-bold hover:bg-red-100"
+              >
+                {getMessage(language, "retry")}
+              </button>
+            </p>
+          )}
+          {driveResultIsCurrent && driveResult.missingCount > 0 && (
+            <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-800" role="status">
+              {getMessage(language, "driveFilterIncomplete")}
+            </p>
+          )}
           {visibleCars.length > 0 ? (
             <div
               className="ev-car-grid grid w-full gap-4 sm:grid-cols-2 lg:grid-cols-3"
@@ -242,19 +341,19 @@ export default function ComparisonWrapper({ allCars }) {
                 />
               ))}
             </div>
-          ) : (
+          ) : !isLoadingDrive && !driveError ? (
             <div className="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white py-20 text-center text-slate-400">
               {getMessage(language, "noMatchingCars")}
             </div>
-          )}
+          ) : null}
 
-          {hasActiveFilters && matchingCars.length > visibleCars.length && (
+          {canLoadMore && (
             <div className="mt-7 text-center">
               <button
                 type="button"
                 onClick={(event) => {
                   event.currentTarget.blur();
-                  setVisibleCarCount((count) => Math.min(count + MODEL_PAGE_SIZE, matchingCars.length));
+                  setVisibleCarCount((count) => Math.min(count + MODEL_PAGE_SIZE, filteredCars.length));
                 }}
                 className="inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-300 bg-white px-6 text-sm font-bold text-slate-700 transition hover:border-slate-500 hover:bg-slate-50"
               >

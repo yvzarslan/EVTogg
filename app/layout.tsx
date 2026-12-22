@@ -29,12 +29,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <URLCleaner />
           </Suspense>
           <SiteHeader />
-          <aside
-            role="note"
-            className="border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-center text-[11px] leading-4 text-slate-600 sm:text-xs"
-          >
-            {getMessage(language, 'brandNotice')}
-          </aside>
           {children}
           <ScrollToTop hideOnHome />
         </LanguageProvider>
