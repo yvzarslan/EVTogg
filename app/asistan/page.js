@@ -18,7 +18,6 @@ export default function AssistantPage() {
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
             Elektrikli araç menzili, batarya, beygir gücü, verimlilik ve şarj özelliklerini sor.
-            Yanıtlar doğrulanmış araç verileriyle sınırlıdır; ücretli bir yapay zekâ servisi kullanılmaz.
           </p>
         </div>
         <EVAssistant />

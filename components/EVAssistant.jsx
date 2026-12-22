@@ -91,7 +91,6 @@ export default function EVAssistant() {
         </span>
         <div>
           <h2 className="text-sm font-extrabold text-[#142746]">EV Platform Asistanı</h2>
-          <p className="mt-0.5 text-xs text-slate-500">Ücretsiz, kurallı araç yanıtları</p>
         </div>
       </div>
 
@@ -149,7 +148,7 @@ export default function EVAssistant() {
 
       <form ref={formRef} onSubmit={handleSubmit} className="border-t border-slate-100 bg-white p-3 sm:p-4">
         <p role="note" className="mb-3 text-xs leading-5 text-slate-500">
-          Bu asistana gönderilen sorular, e-posta ve telefon benzeri numaralar ayıklanarak özel depoda 30 gün saklanır. Ad, adres veya hassas bilgi yazmayın.
+          Gönderilen sorular, e-posta ve telefon benzeri numaralar ayıklanarak özel depoda 30 gün saklanır. Hassas bilgi yazmayın.
         </p>
         <label htmlFor="assistant-message" className="sr-only">Araç sorunu yaz</label>
         <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 transition focus-within:border-lime-400 focus-within:ring-2 focus-within:ring-lime-100">
@@ -175,7 +174,7 @@ export default function EVAssistant() {
           </button>
         </div>
         <p className="mt-2 px-1 text-[11px] leading-4 text-slate-400">
-          Yanıtlar doğrulanmış araç verileriyle sınırlıdır. Enter ile gönder, Shift+Enter ile yeni satır ekle.
+          Enter ile gönder, Shift+Enter ile yeni satır ekle.
         </p>
         {loggingWarning && (
           <p role="status" className="mt-2 px-1 text-xs text-amber-700">
